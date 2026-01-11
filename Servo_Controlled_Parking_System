@@ -1,0 +1,66 @@
+// https://www.tinkercad.com/things/fTyK0ReARBC-servo-controlled-parking-system?sharecode=kxInFwJr_YgmMqz3k5BvcoDzu_CNxbCjg8fK5tpG0yc
+
+#include <Servo.h>
+
+// ===== PIN DEFINITIONS =====
+const int SERVO_PIN = 9;   // Servo signal -> D9
+const int TRIG_PIN  = 6;   // HC-SR04 TRIG -> D6
+const int ECHO_PIN  = 7;   // HC-SR04 ECHO -> D7
+
+// ===== SERVO POSITIONS =====
+const int GATE_CLOSED = 0;     // Closed position
+const int GATE_OPEN   = 90;    // Open position
+
+// ===== DISTANCE THRESHOLDS (cm) =====
+const int OPEN_DIST_CM  = 15;  // < 15 cm → open
+const int CLOSE_DIST_CM = 25;  // > 25 cm → close (hysteresis)
+
+// ===== TIMING =====
+const unsigned long READ_INTERVAL_MS = 80;
+
+Servo gate;
+bool gateIsOpen = false;
+unsigned long lastRead = 0;
+
+// ===== Read distance from HC-SR04 =====
+long readDistanceCM() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  unsigned long duration = pulseIn(ECHO_PIN, HIGH, 25000UL);
+  if (duration == 0) return -1;   // no echo
+
+  return duration / 58UL;         // convert to cm
+}
+
+void setup() {
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+
+  gate.attach(SERVO_PIN);
+  gate.write(GATE_CLOSED);
+}
+
+void loop() {
+  // non-blocking timing
+  if (millis() - lastRead < READ_INTERVAL_MS) return;
+  lastRead = millis();
+
+  long distance = readDistanceCM();
+  if (distance < 0) return;   // ignore invalid reading
+
+  // Open gate
+  if (!gateIsOpen && distance <= OPEN_DIST_CM) {
+    gate.write(GATE_OPEN);
+    gateIsOpen = true;
+  }
+
+  // Close gate
+  else if (gateIsOpen && distance >= CLOSE_DIST_CM) {
+    gate.write(GATE_CLOSED);
+    gateIsOpen = false;
+  }
+}
